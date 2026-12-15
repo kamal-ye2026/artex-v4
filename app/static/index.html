@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARTEX V4</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1020;--panel:#111c31;--line:#253754;--muted:#9fb0c8;--accent:#48d7c2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% 0,#172c48,var(--bg) 45%);color:#edf5ff;font-family:Tahoma,Arial,sans-serif}
+header{padding:22px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:25px;letter-spacing:2px}small,.muted{color:var(--muted)}main{max-width:1100px;margin:28px auto;padding:0 18px}
+.panel{background:#111c31dd;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:18px;box-shadow:0 12px 36px #0003}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+input,button{font:inherit;border-radius:9px;padding:12px;border:1px solid var(--line);background:#0b1528;color:#fff}
+button{background:#126c69;border:0;cursor:pointer;font-weight:bold}button.secondary{background:#263650}
+button:disabled{opacity:.5}label{display:block;margin:10px 0 6px;color:var(--muted)}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:10px;border-bottom:1px solid var(--line);font-size:14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#091326;padding:14px;border-radius:10px;max-height:420px;overflow:auto}
+.hidden{display:none}.stat{font-size:27px;color:var(--accent);font-weight:bold}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#status{min-height:24px;color:var(--accent)}.tag{padding:5px 9px;border:1px solid var(--line);border-radius:20px;color:var(--muted)}
+</style></head>
+<body>
+<header><div><h1>ARTEX <span style="color:var(--accent)">V4</span></h1><small>منصة تحليل البيانات والرؤى</small></div><span class="tag" id="who">غير مسجل</span></header>
+<main>
+<section class="panel" id="login">
+<h2>تسجيل الدخول</h2><p class="muted">ادخل بحساب المسؤول الذي تم ضبطه في ملف .env</p>
+<label>اسم المستخدم</label><input id="username" autocomplete="username" placeholder="admin">
+<label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password">
+<div class="row" style="margin-top:14px"><button onclick="login()">دخول آمن</button></div>
+</section>
+<section id="workspace" class="hidden">
+<div class="panel row" style="justify-content:space-between"><div><h2>لوحة التحكم</h2><span class="muted">إدارة مجموعات البيانات وتحليلها</span></div><button class="secondary" onclick="logout()">تسجيل الخروج</button></div>
+<div class="grid">
+<div class="panel"><small>مجموعات البيانات</small><div class="stat" id="datasetCount">0</div></div>
+<div class="panel"><small>الدور الحالي</small><div class="stat" id="role">—</div></div>
+<div class="panel"><small>حالة الخادم</small><div class="stat">ONLINE</div></div>
+</div>
+<div class="panel"><h3>رفع بيانات</h3><p class="muted">الملفات المدعومة CSV وJSON — الحد الافتراضي 20MB. ارفع فقط بيانات تملكها أو لديك تصريح بمعالجتها.</p>
+<div class="row"><input type="file" id="file" accept=".csv,.json"><button onclick="upload()">رفع وتحليل</button></div></div>
+<div class="panel"><h3>مجموعات البيانات</h3><div style="overflow:auto"><table><thead><tr><th>الملف</th><th>الصفوف</th><th>الأعمدة</th><th>الإجراءات</th></tr></thead><tbody id="datasets"></tbody></table></div></div>
+<div class="panel"><h3>نتيجة التحليل</h3><pre id="report" class="muted">اختر مجموعة بيانات لعرض التحليل.</pre></div>
+<div class="panel hidden" id="adminPanel"><h3>إنشاء مستخدم</h3><div class="grid"><div><label>اسم المستخدم</label><input id="newUser" placeholder="analyst01"></div><div><label>كلمة مرور (12 حرفاً على الأقل)</label><input id="newPass" type="password"></div><div><label>الصلاحية</label><select id="newRole"><option>viewer</option><option>analyst</option><option>admin</option></select></div></div><button onclick="createUser()">إنشاء الحساب</button><h3>سجل التدقيق</h3><button class="secondary" onclick="loadAudit()">تحديث السجل</button><pre id="audit"></pre></div>
+</section>
+<div id="status"></div>
+</main>
+<script>
+let token=localStorage.getItem("artex_token")||"", me=null;
+const $=id=>document.getElementById(id);
+function msg(s){$("status").textContent=s}
+async function api(path,opts={}){opts.headers={...(opts.headers||{}),...(token?{Authorization:"Bearer "+token}:{})};let r=await fetch(path,opts);let d;try{d=await r.json()}catch{d={detail:r.statusText}}if(!r.ok)throw Error(d.detail||"Request failed");return d}
+async function login(){try{let body=new URLSearchParams({username:$("username").value,password:$("password").value});let r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});let d=await r.json();if(!r.ok)throw Error(d.detail||"فشل الدخول");token=d.access_token;localStorage.setItem("artex_token",token);await boot()}catch(e){msg(e.message)}}
+function logout(){token="";me=null;localStorage.removeItem("artex_token");$("login").classList.remove("hidden");$("workspace").classList.add("hidden");$("who").textContent="غير مسجل";msg("تم تسجيل الخروج")}
+async function boot(){try{me=await api("/api/auth/me");$("login").classList.add("hidden");$("workspace").classList.remove("hidden");$("who").textContent=me.username+" · "+me.role;$("role").textContent=me.role;$("adminPanel").classList.toggle("hidden",me.role!=="admin");await loadDatasets();msg("تم الاتصال بالخادم بنجاح")}catch(e){logout();msg(e.message)}}
+async function loadDatasets(){let a=await api("/api/datasets");$("datasetCount").textContent=a.length;$("datasets").innerHTML=a.map(d=>`<tr><td>${esc(d.filename)}</td><td>${d.rows}</td><td>${d.columns.length}</td><td><button onclick="analyze(${d.id})">تحليل</button> ${me.role==="admin"?`<button class="secondary" onclick="removeData(${d.id})">حذف</button>`:""}</td></tr>`).join("")||"<tr><td colspan=4>لا توجد بيانات بعد</td></tr>"}
+async function upload(){try{let f=$("file").files[0];if(!f)throw Error("اختر ملفاً أولاً");let form=new FormData();form.append("file",f);let d=await api("/api/datasets",{method:"POST",body:form});msg("تم رفع "+d.filename+" بنجاح");$("file").value="";await loadDatasets();await analyze(d.id)}catch(e){msg(e.message)}}
+async function analyze(id){try{let d=await api(`/api/datasets/${id}/analysis`);$("report").textContent=JSON.stringify(d,null,2)}catch(e){msg(e.message)}}
+async function removeData(id){if(!confirm("هل تريد حذف مجموعة البيانات؟"))return;try{await api(`/api/datasets/${id}`,{method:"DELETE"});await loadDatasets();$("report").textContent="تم حذف البيانات";}catch(e){msg(e.message)}}
+async function createUser(){try{let d=await api("/api/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("newUser").value,password:$("newPass").value,role:$("newRole").value})});msg("تم إنشاء المستخدم "+d.username);$("newUser").value=$("newPass").value=""}catch(e){msg(e.message)}}
+async function loadAudit(){try{let d=await api("/api/audit");$("audit").textContent=JSON.stringify(d,null,2)}catch(e){msg(e.message)}}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+if(token)boot();
+</script></body></html>
