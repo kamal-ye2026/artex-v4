@@ -1,31 +1,50 @@
-# ARTEX V4 — Runnable starter
+# ARTEX V4 — FastAPI + PostgreSQL
 
-ARTEX V4 is a real, locally runnable application starter: FastAPI backend, PostgreSQL persistence, JWT bearer authentication, Argon2 password hashing, server-side role checks, dataset ingestion/analysis, and audit events.
+ARTEX V4 is a locally runnable application: FastAPI backend, PostgreSQL persistence, JWT bearer authentication, Argon2 password hashing, server-side roles, CSV/JSON ingestion and descriptive analysis, and audit events.
 
-## What is included
-- PostgreSQL via Docker Compose (persistent named volume).
-- FastAPI API and Arabic web dashboard served at `/`.
-- Admin bootstrap from environment variables.
-- Roles: `admin`, `analyst`, `viewer` (enforced by API dependencies, not only hidden UI).
-- CSV and JSON uploads, 20 MB default upload cap, 100,000-row cap.
+## Included
+- Dockerized FastAPI API and Arabic dashboard at `/`.
+- PostgreSQL persistence.
+- Roles: `admin`, `analyst`, `viewer`, enforced by API dependencies.
+- CSV and JSON uploads (20 MB default; 100,000 rows maximum).
 - Numeric summaries and categorical frequency summaries.
-- Audit events for user creation, uploads, analyses, and deletion.
+- Audit events for account creation, uploads, analysis, and deletion.
 - OpenAPI docs at `/docs`.
 
-## Start locally
-1. Install Docker Desktop or Docker Engine with the Compose plugin.
+## Run locally
+1. Install Docker Desktop/Engine with Docker Compose.
 2. Copy `.env.example` to `.env`.
-3. Replace `POSTGRES_PASSWORD`, `JWT_SECRET`, and `ADMIN_PASSWORD` with unique strong values. Use a random JWT secret of at least 32 characters. Never commit `.env`.
-4. Run: `docker compose up --build -d`
+3. Set unique strong values for `POSTGRES_PASSWORD`, `JWT_SECRET` (at least 32 characters), and `ADMIN_PASSWORD`. Never commit `.env`.
+4. Run `docker compose up --build -d`.
 5. Open `http://localhost:8000` and sign in using `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
-6. API docs: `http://localhost:8000/docs`.
 
-Stop without deleting database: `docker compose down`
-Delete containers AND database data (destructive): `docker compose down -v`
+Stop: `docker compose down`. Delete database data too: `docker compose down -v` (destructive).
+
+## Deploy to Koyeb from this GitHub repository
+
+The repository includes a manual GitHub Actions workflow at `.github/workflows/deploy-koyeb.yml`. It builds from the root `Dockerfile`, deploys the `main` branch, exposes HTTP port 8000, and checks `/api/health`.
+
+### One-time setup
+1. Create/sign in to your Koyeb account: https://app.koyeb.com/
+2. Create a PostgreSQL database. For a persistent always-available hobby database, an external managed Postgres free tier such as Neon is generally a better fit than Koyeb's free database allowance: Koyeb currently documents only 5 hours of free database compute per month and 1 GB storage. If using Koyeb Postgres, monitor the usage limits and billing.
+3. Copy the PostgreSQL connection string. It must be reachable from the Koyeb web service. Keep it private.
+4. In GitHub, open this repository → Settings → Secrets and variables → Actions → New repository secret. Add:
+   - `KOYEB_API_TOKEN`: create an API token in Koyeb account settings.
+   - `ARTEX_DATABASE_URL`: your PostgreSQL connection URL (including SSL requirement if your provider requires it).
+   - `ARTEX_JWT_SECRET`: a random secret of at least 32 characters.
+   - `ARTEX_ADMIN_PASSWORD`: a strong unique administrator password.
+   Do not paste these secrets into source files, issues, or chat messages.
+5. In GitHub, open Actions → `Deploy ARTEX V4 to Koyeb` → Run workflow → Run workflow.
+6. Wait for the Koyeb deployment to finish. Koyeb will provide an HTTPS `*.koyeb.app` URL. Check that `/api/health` returns `{"status":"ok"}`.
+
+### Koyeb free-tier notes
+- Koyeb currently includes one free web instance per organization (512 MB RAM, 0.1 vCPU, 2 GB SSD), restricted to Frankfurt or Washington, D.C. and scaled to zero after one hour without traffic. It is intended for previews and hobby projects, not production.
+- Koyeb's free PostgreSQL database is limited to 5 hours of active compute per month and 1 GB storage. It may not suit a continuously used application.
+- Keep database data in PostgreSQL, not in the container filesystem. The free web instance does not support persistent volumes.
 
 ## API outline
 - `GET /api/health` — health
-- `POST /api/auth/login` — OAuth2 form login; returns bearer token
+- `POST /api/auth/login` — OAuth2 form login
 - `GET /api/auth/me` — current user
 - `POST /api/users` — admin only
 - `GET /api/users` — admin only
@@ -36,27 +55,7 @@ Delete containers AND database data (destructive): `docker compose down -v`
 - `DELETE /api/datasets/{id}` — admin only
 - `GET /api/audit` — admin only
 
-## Before public production deployment
-This repository is a runnable baseline, not a security-audited production certification. Before exposing it to the public internet:
-- Put it behind HTTPS using a maintained reverse proxy / managed ingress.
-- Set `CORS_ORIGINS` to the exact trusted frontend origin(s).
-- Use a secret manager for database/JWT secrets; rotate them.
-- Add rate limiting and login throttling, account lockout/recovery, MFA, and token revocation/refresh strategy.
-- Add Alembic migrations, automated backups, restore drills, monitoring, alerting, and structured logs.
-- Add tenant/workspace-level authorization if multiple organizations will use the same instance.
-- Review upload malware scanning, retention/deletion policy, privacy requirements, and resource limits.
-- Run dependency and container vulnerability scans and independent security testing.
-- Avoid uploading personal, sensitive, or confidential data until the relevant privacy/security review is complete.
+## Security before real production use
+This is a runnable baseline, not a security-audited production certification. Add rate limiting, login throttling, MFA, token revocation/refresh, database migrations, backups and restore drills, monitoring, upload malware scanning, data retention controls, and independent security testing. Restrict CORS to the exact deployed origin after deployment. Do not upload sensitive or confidential data until security and privacy controls have been reviewed.
 
 The analysis is descriptive only; it does not identify people, infer sensitive traits, or perform covert surveillance or unauthorized access.
-
-## Free public deployment (Render + Neon)
-A `render.yaml` Blueprint and Render-compatible Docker port command are included.
-1. Push this folder to a private GitHub repository.
-2. Create a free PostgreSQL project on Neon and copy its pooled or direct connection string. Keep the password private.
-3. In Render, create a new Blueprint from the GitHub repository and select the free web plan.
-4. Set `DATABASE_URL` to the Neon connection string, `ADMIN_PASSWORD` to a strong unique password, and review the generated `JWT_SECRET`.
-5. Deploy. Render provides an HTTPS `*.onrender.com` URL.
-6. Free Render web services sleep after 15 minutes idle; the first request may take around a minute. Use Neon rather than Render's free Postgres for persistence because Render's free database expires after 30 days.
-
-For a public deployment, change `CORS_ORIGINS` from `*` to the exact deployed origin once the Render URL is known. Do not use real sensitive datasets on a hobby deployment without reviewing security, privacy, backups, and retention.
