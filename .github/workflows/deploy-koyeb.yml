@@ -1,0 +1,33 @@
+name: Deploy ARTEX V4 to Koyeb
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install and configure Koyeb CLI
+        uses: koyeb-community/koyeb-actions@v2
+        with:
+          api_token: ${{ secrets.KOYEB_API_TOKEN }}
+
+      - name: Build and deploy ARTEX V4
+        uses: koyeb/action-git-deploy@v1
+        with:
+          app-name: artex-v4
+          service-name: artex-v4
+          git-url: github.com/kamal-ye2026/artex-v4
+          git-branch: main
+          git-builder: docker
+          git-docker-dockerfile: Dockerfile
+          service-type: web
+          service-instance-type: free
+          service-regions: fra
+          service-env: PORT=8000,DATABASE_URL=${{ secrets.ARTEX_DATABASE_URL }},JWT_SECRET=${{ secrets.ARTEX_JWT_SECRET }},ADMIN_USERNAME=admin,ADMIN_PASSWORD=${{ secrets.ARTEX_ADMIN_PASSWORD }},MAX_UPLOAD_MB=20,CORS_ORIGINS=*
+          service-ports: "8000:http"
+          service-routes: "/:8000"
+          service-checks: "8000:http:/api/health"
